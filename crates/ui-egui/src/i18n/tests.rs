@@ -196,8 +196,11 @@ fn a_system_locale_and_a_saved_preference_pick_the_language_and_leave_the_docume
     assert_eq!(lang_from_tag("sr-Latn-RS"), Some(lang("sr-latn")));
     if let Some(ar) = Lang::from_code("ar") {
         assert!(ar.rtl());
-        assert!(Lang::all().filter(|l| l.rtl()).eq([ar]), "Arabic is the only right-to-left language");
     }
+    if let Some(he) = Lang::from_code("he") {
+        assert!(he.rtl());
+    }
+    assert!(Lang::all().filter(|l| l.rtl()).all(|l| matches!(l.code(), "ar" | "he")), "Arabic and Hebrew are the right-to-left languages");
 }
 
 /// The interface language names the language of new documents where WordCraft can proof it, and
@@ -449,4 +452,29 @@ fn diagram_tab_display_keeps_the_legacy_identity() {
     assert_eq!(get("preview", "SmartArt Design"), Some("Diagram-Preview-FX"));
     assert_eq!(location("SmartArt Design › Diagram Styles"), "Diagram-FX › Styles-FX");
     apply_language(Lang::EN);
+}
+
+/// Hebrew, from the pinned catalogs: its locales and the saved setting pick it, and it shares
+/// right-to-left layout with Arabic.
+#[test]
+fn hebrew_locales_and_saved_preference_work_without_changing_the_document() {
+    needs_catalogs!();
+    let he = Lang::from_code("he").expect("the catalogs craft-i18n.rev pins have Hebrew");
+    for tag in ["he", "he-IL", "he_IL.UTF-8", "HE-il", "he-Hebr-IL"] {
+        assert_eq!(lang_from_tag(tag), Some(he), "{tag}");
+    }
+    assert_eq!(first_supported([UNSUPPORTED, "he-IL", "en-US"]), Some(he));
+    let mut app = crate::WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), Default::default());
+    let before = serde_json::to_value(&app.session.doc).unwrap();
+    let result = app.run("ui.language", serde_json::json!({"value": "HE"})).unwrap();
+    assert_eq!(result["effective"], "he");
+    assert_eq!(app.ui.language, "he");
+    assert!(result["available"].as_array().unwrap().iter().any(|l| l["code"] == "he" && l["name"] == "עברית"));
+    assert_eq!(serde_json::to_value(&app.session.doc).unwrap(), before);
+    let saved = serde_json::to_string(&app.ui).unwrap();
+    let restored: crate::prefs::Prefs = serde_json::from_str(&saved).unwrap();
+    assert_eq!(Lang::from_pref(&restored.language), he);
+    assert!(he.rtl());
+    assert!(!he.uses_cjk());
+    assert!(Lang::all().filter(|l| !matches!(l.code(), "ar" | "he")).all(|l| !l.rtl()), "only Arabic and Hebrew are right-to-left");
 }

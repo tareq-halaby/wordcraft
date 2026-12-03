@@ -77,7 +77,7 @@ pub struct LangInfo {
 
 /// The languages WordCraft offers, when their catalogs are embedded. English first: it is the
 /// fallback and the source language.
-pub static LANGUAGES: [LangInfo; 30] = [
+pub static LANGUAGES: [LangInfo; 31] = [
     LangInfo { code: "en", prefer_hans: false, editing_lang: None },
     // Simplified Chinese; `zh`, `zh-CN`, `zh-SG` and `zh-Hans-*` resolve here (the crate's matching).
     LangInfo { code: "zh-hans", prefer_hans: true, editing_lang: None },
@@ -142,12 +142,16 @@ pub static LANGUAGES: [LangInfo; 30] = [
     // Hindi, Devanagari script; `hi`, `hi-IN` and `hi_IN.UTF-8` resolve here. WordCraft doesn't proof
     // Hindi yet, so it doesn't set the language of new documents.
     LangInfo { code: "hi", prefer_hans: false, editing_lang: None },
+    // Hebrew; `he`, `he-IL` and `he_IL.UTF-8` resolve here. The interface fonts have no Hebrew
+    // letters: the app borrows an installed face for them (`WordApp::ensure_language_fonts`).
+    // Written right to left: see [`RTL_LANGUAGES`] and [`Lang::rtl`].
+    LangInfo { code: "he", prefer_hans: false, editing_lang: None },
 ];
 
 /// Interface languages written right to left. Their catalogs are written in typing order and
 /// egui's text layout orders each line itself, so the lookups return them as they are; the window
 /// is mirrored ([`crate::rtl`]).
-const RTL_LANGUAGES: [&str; 1] = ["ar"];
+const RTL_LANGUAGES: [&str; 2] = ["ar", "he"];
 
 /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
 #[derive(Clone, Copy)]
@@ -206,6 +210,21 @@ impl Lang {
     /// as written, in typing order (see [`RTL_LANGUAGES`]).
     pub fn rtl(self) -> bool {
         RTL_LANGUAGES.contains(&self.code())
+    }
+
+    /// Letters a font list entry shows after the name of a font that has them, as Word does for
+    /// the scripts it's set up to write: Hebrew in the Hebrew interface.
+    pub fn font_sample(self) -> Option<&'static str> {
+        match self.code() {
+            "he" => Some("אבגד הוז"),
+            _ => None,
+        }
+    }
+
+    /// The embedded catalogs (shared, then WordCraft's) this language reads; none for English.
+    pub fn catalog_texts(self) -> impl Iterator<Item = &'static str> {
+        let code = self.code();
+        CRAFT_I18N.iter().filter(move |(c, ..)| c.eq_ignore_ascii_case(code)).flat_map(|(_, shared, app)| [*shared, *app])
     }
 
     pub fn prefers_hans(self) -> bool {
